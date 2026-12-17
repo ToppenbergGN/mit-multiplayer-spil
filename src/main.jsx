@@ -93,10 +93,18 @@ function App() {
   }, [room?.ends_at, room?.status])
 
   useEffect(() => {
-    if (!isHost || room?.status !== 'playing' || !room.ends_at) return
+    if (!isHost || room?.status !== 'playing' || room?.revealed) return
     const allAnswered = players.length > 0 && currentAnswers.length >= players.length
-    if (remaining <= 0 || allAnswered) advanceQuestion()
-  }, [remaining, currentAnswers.length, players.length, room?.status])
+    if (remaining <= 0 || allAnswered) {
+      client.from('rooms').update({revealed:true}).eq('code',roomCode).eq('question_index',room.question_index).eq('revealed',false).then(({error:e}) => e && setError(e.message))
+    }
+  }, [remaining, currentAnswers.length, players.length, room?.status, room?.revealed])
+
+  useEffect(() => {
+    if (!isHost || room?.status !== 'playing' || !room?.revealed) return
+    const timer = setTimeout(() => advanceQuestion(), 4000)
+    return () => clearTimeout(timer)
+  }, [isHost, room?.status, room?.revealed, room?.question_index])
 
   useEffect(() => {
     if (room?.question_index !== undefined) setSelected(null)
@@ -141,7 +149,7 @@ function App() {
   const startGame = async () => {
     if (players.length === 0) return setError('Vent på, at mindst én spiller deltager.')
     setBusy(true); setError('')
-    const {error:e} = await client.from('rooms').update({status:'playing',question_index:0,ends_at:new Date(Date.now()+20000).toISOString()}).eq('code',roomCode)
+    const {error:e} = await client.from('rooms').update({status:'playing',question_index:0,ends_at:new Date(Date.now()+20000).toISOString(),revealed:false}).eq('code',roomCode)
     if (e) setError(e.message); setBusy(false)
   }
 
@@ -149,8 +157,8 @@ function App() {
     if (!client || !room || room.status !== 'playing') return
     const next = room.question_index + 1
     const update = next >= questions.length
-      ? {status:'finished',ends_at:null}
-      : {question_index:next,ends_at:new Date(Date.now()+20000).toISOString()}
+      ? {status:'finished',ends_at:null,revealed:false}
+      : {question_index:next,ends_at:new Date(Date.now()+20000).toISOString(),revealed:false}
     const {error:e} = await client.from('rooms').update(update).eq('code',roomCode).eq('status','playing').eq('question_index',room.question_index)
     if (e) setError(e.message)
   }
@@ -188,14 +196,14 @@ function App() {
       {page === 'host' && room && <section className="game-screen host-screen">
         <div className="game-top"><div><div className="eyebrow">VÆRT · SPILRUM</div><div className="room-code">{roomCode}<button className="icon-btn" onClick={copyCode}><Copy size={17}/></button></div></div><div className="player-count"><Users size={18}/>{players.length} spillere</div></div>
         {room.status === 'lobby' && <div className="lobby"><div className="lobby-icon">📱</div><div className="eyebrow">VENTER PÅ SPILLERE</div><h1>Scan ind i spillet</h1><p>Gå til spillets hjemmeside på mobilen og indtast koden herunder.</p><div className="big-code">{roomCode.split('').join(' ')}</div><div className="waiting-list">{players.length ? players.map(p=><span key={p.id}>{p.name}</span>) : <span className="muted">Ingen spillere endnu...</span>}</div><button className="primary start-btn" onClick={startGame} disabled={busy || players.length===0}><Play size={19}/> Start spillet</button></div>}
-        {room.status === 'playing' && currentQuestion && <><div className="quiz-meta"><span>SPØRGSMÅL {room.question_index+1} / {questions.length}</span><span>{currentQuestion.category}</span></div><div className="timer-wrap"><div className="timer"><Clock3 size={22}/>{formatTime(remaining)}</div><div className="timer-track"><div className="timer-fill" style={{width:`${remaining/20*100}%`}}/></div></div><div className="question-card"><div className="question-emoji">{currentQuestion.emoji}</div><h1>{currentQuestion.prompt}</h1></div><div className="host-options">{currentQuestion.options.map((option,i)=><div className="host-answer" key={i}><b>{String.fromCharCode(65+i)}</b><span>{option}</span><small>{currentAnswers.filter(a=>a.choice_index===i).length} svar</small></div>)}</div><div className="host-bottom"><span>{currentAnswers.length} / {players.length} har svaret</span><div className="mini-avatars">{players.map(p=><span className={answeredIds.has(p.id)?'avatar done':'avatar'} key={p.id}>{p.name.slice(0,1).toUpperCase()}</span>)}</div></div></>}
+        {room.status === 'playing' && currentQuestion && <><div className="quiz-meta"><span>SPØRGSMÅL {room.question_index+1} / {questions.length}</span><span>{currentQuestion.category}</span></div><div className="timer-wrap"><div className="timer"><Clock3 size={22}/>{formatTime(remaining)}</div><div className="timer-track"><div className="timer-fill" style={{width:`${remaining/20*100}%`}}/></div></div><div className="question-card"><div className="question-emoji">{currentQuestion.emoji}</div><h1>{currentQuestion.prompt}</h1></div><div className="host-options">{currentQuestion.options.map((option,i)=><div className="host-answer" key={i}><b>{String.fromCharCode(65+i)}</b><span>{option}</span><small>{currentAnswers.filter(a=>a.choice_index===i).length} svar</small>{room.revealed && i===currentQuestion.correct_index && <Check className="answer-check" size={20}/>}</div>)}</div>{room.revealed && <div className="reveal-box"><b>Rigtigt svar:</b> {currentQuestion.options[currentQuestion.correct_index]}<p>{currentQuestion.explanation}</p></div>}<div className="host-bottom"><span>{currentAnswers.length} / {players.length} har svaret</span><div className="mini-avatars">{players.map(p=><span className={answeredIds.has(p.id)?'avatar done':'avatar'} key={p.id}>{p.name.slice(0,1).toUpperCase()}</span>)}</div></div></>}
         {isFinished && <Leaderboard players={sortedPlayers} questions={questions} onHome={()=>{setPage('home');setRoomCode('');setRoom(null)}}/>}
       </section>}
 
       {page === 'player' && room && player && <section className="player-screen">
         <div className="player-head"><div className="brand"><span className="brand-icon">🧠</span> BRAINROT QUIZ</div><span className="player-name">{player.name}</span></div>
         {room.status === 'lobby' && <div className="player-wait"><div className="lobby-icon">⏳</div><h1>Du er med!</h1><p>Venter på at værten starter spillet.</p><div className="waiting-code">SPILKODE <b>{roomCode}</b></div></div>}
-        {room.status === 'playing' && currentQuestion && <><div className="player-progress"><span>SPØRGSMÅL {room.question_index+1} / {questions.length}</span><span><Clock3 size={15}/>{remaining}s</span></div><div className="player-timer"><div style={{width:`${remaining/20*100}%`}}/></div><div className="player-question"><div className="eyebrow">{currentQuestion.category}</div><h1>{currentQuestion.prompt}</h1></div><div className="player-options">{currentQuestion.options.map((option,i)=><button key={i} className={`answer-button ${selected===i?'chosen':''} ${myAnswer && i===currentQuestion.correct_index?'correct':''}`} onClick={()=>submitAnswer(i)} disabled={selected!==null || remaining===0}><b>{String.fromCharCode(65+i)}</b><span>{option}</span>{selected===i && <Check size={19}/>}</button>)}</div>{selected!==null && <div className="answer-feedback"><Check size={18}/> Dit svar er låst — vent på de andre!</div>}</>}
+        {room.status === 'playing' && currentQuestion && <><div className="player-progress"><span>SPØRGSMÅL {room.question_index+1} / {questions.length}</span><span><Clock3 size={15}/>{remaining}s</span></div><div className="player-timer"><div style={{width:`${remaining/20*100}%`}}/></div><div className="player-question"><div className="eyebrow">{currentQuestion.category}</div><h1>{currentQuestion.prompt}</h1></div><div className="player-options">{currentQuestion.options.map((option,i)=><button key={i} className={`answer-button ${selected===i?'chosen':''} ${myAnswer && room.revealed && i===currentQuestion.correct_index?'correct':''}`} onClick={()=>submitAnswer(i)} disabled={selected!==null || remaining===0}><b>{String.fromCharCode(65+i)}</b><span>{option}</span>{selected===i && <Check size={19}/>}</button>)}</div>{selected!==null && <div className="answer-feedback"><Check size={18}/> {room.revealed ? (myAnswer?.is_correct ? 'Korrekt! +100 point' : 'Ikke helt — bedre held næste gang!') : 'Dit svar er låst — vent på de andre!'}</div>}{room.revealed && <div className="reveal-box"><b>Rigtigt svar:</b> {currentQuestion.options[currentQuestion.correct_index]}<p>{currentQuestion.explanation}</p></div>}</>}
         {room.status === 'finished' && <div className="player-finished"><Trophy size={42}/><h1>Spillet er slut!</h1><p>Se den endelige rangliste på storskærmen.</p><div className="your-score">Din score <b>{player.score} point</b></div></div>}
       </section>}
     </main>
