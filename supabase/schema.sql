@@ -106,7 +106,7 @@ begin
   select correct_index into v_correct_index from quiz_private.answer_keys where position = p_question_index + 1;
   v_correct := (p_choice_index = v_correct_index);
 
-  insert into public.answers(room_code, player_id, question_index, choice_index, is_correct)
+  insert into public.quiz_answers(room_code, player_id, question_index, choice_index, is_correct)
   values (p_room_code, p_player_id, p_question_index, p_choice_index, v_correct)
   on conflict (room_code, player_id, question_index) do nothing;
 
@@ -181,6 +181,14 @@ revoke all on function public.get_answer_reveal(text) from public;
 grant execute on function public.get_answer_reveal(text) to anon, authenticated;
 
 
+-- Expose player choices but never correctness flags through the public Data API.
+alter table public.answers rename to quiz_answers;
+revoke all on public.quiz_answers from anon, authenticated;
+grant select (id,room_code,player_id,question_index,choice_index,created_at) on public.quiz_answers to anon, authenticated;
+create or replace view public.answers with (security_invoker = true) as
+select id,room_code,player_id,question_index,choice_index,created_at from public.quiz_answers;
+grant select on public.answers to anon, authenticated;
+
 -- Slå Realtime til for de tabeller, som klienterne abonnerer på.
 do $$
 begin
@@ -194,7 +202,7 @@ exception when duplicate_object then null;
 end $$;
 do $$
 begin
-  alter publication supabase_realtime add table public.answers;
+  alter publication supabase_realtime add table public.quiz_answers;
 exception when duplicate_object then null;
 end $$;
 
