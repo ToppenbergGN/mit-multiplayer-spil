@@ -6,8 +6,11 @@ create table if not exists public.rooms (
   status text not null default 'lobby' check (status in ('lobby','playing','finished')),
   question_index integer not null default 0,
   ends_at timestamptz,
+  revealed boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.rooms add column if not exists revealed boolean not null default false;
 
 create table if not exists public.players (
   id uuid primary key default gen_random_uuid(),
@@ -75,8 +78,8 @@ create or replace function public.submit_answer(
 ) returns jsonb
 language plpgsql
 security definer
-set search_path = public
-as $$
+set search_path = ''
+as $
 declare
   v_room public.rooms%rowtype;
   v_question public.questions%rowtype;
@@ -98,6 +101,7 @@ begin
   end if;
   select * into v_question from public.questions where position = p_question_index + 1;
   if not found then raise exception 'Spørgsmålet findes ikke.'; end if;
+  if p_choice_index < 0 or p_choice_index >= jsonb_array_length(v_question.options) then raise exception 'Ugyldigt svar.'; end if;
   v_correct := (p_choice_index = v_question.correct_index);
 
   insert into public.answers(room_code, player_id, question_index, choice_index, is_correct)
@@ -151,3 +155,9 @@ begin
   alter publication supabase_realtime add table public.answers;
 exception when duplicate_object then null;
 end $$;
+
+-- Explicit API privileges for the public quiz client.
+grant select, insert, update on public.rooms to anon, authenticated;
+grant select, insert on public.players to anon, authenticated;
+grant select on public.questions to anon, authenticated;
+grant select on public.answers to anon, authenticated;
