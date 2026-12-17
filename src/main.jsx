@@ -111,6 +111,14 @@ function App() {
     if (room?.question_index !== undefined) setSelected(null)
   }, [room?.question_index])
 
+  useEffect(() => {
+    if (!client || !room?.revealed || !roomCode) return
+    client.rpc('get_answer_reveal',{p_room_code:roomCode}).then(({data,error:e}) => {
+      if (e) setError(e.message)
+      else setReveal(data)
+    })
+  }, [client, room?.revealed, roomCode, room?.question_index])
+
   const saveConfig = () => {
     const next = {url:url.trim().replace(/\/$/,''),key:key.trim()}
     if (!next.url || !next.key) return setError('Indtast både Supabase Project URL og anon/public key.')
@@ -204,7 +212,7 @@ function App() {
       {page === 'player' && room && player && <section className="player-screen">
         <div className="player-head"><div className="brand"><span className="brand-icon">🧠</span> BRAINROT QUIZ</div><span className="player-name">{player.name}</span></div>
         {room.status === 'lobby' && <div className="player-wait"><div className="lobby-icon">⏳</div><h1>Du er med!</h1><p>Venter på at værten starter spillet.</p><div className="waiting-code">SPILKODE <b>{roomCode}</b></div></div>}
-        {room.status === 'playing' && currentQuestion && <><div className="player-progress"><span>SPØRGSMÅL {room.question_index+1} / {questions.length}</span><span><Clock3 size={15}/>{remaining}s</span></div><div className="player-timer"><div style={{width:`${remaining/20*100}%`}}/></div><div className="player-question"><div className="eyebrow">{currentQuestion.category}</div><h1>{currentQuestion.prompt}</h1></div><div className="player-options">{currentQuestion.options.map((option,i)=><button key={i} className={`answer-button ${selected===i?'chosen':''} ${myAnswer && room.revealed && i===currentQuestion.correct_index?'correct':''}`} onClick={()=>submitAnswer(i)} disabled={selected!==null || remaining===0}><b>{String.fromCharCode(65+i)}</b><span>{option}</span>{selected===i && <Check size={19}/>}</button>)}</div>{selected!==null && <div className="answer-feedback"><Check size={18}/> {room.revealed ? (myAnswer?.is_correct ? 'Korrekt! +100 point' : 'Ikke helt — bedre held næste gang!') : 'Dit svar er låst — vent på de andre!'}</div>}{room.revealed && <div className="reveal-box"><b>Rigtigt svar:</b> {currentQuestion.options[currentQuestion.correct_index]}<p>{currentQuestion.explanation}</p></div>}</>}
+        {room.status === 'playing' && currentQuestion && <><div className="player-progress"><span>SPØRGSMÅL {room.question_index+1} / {questions.length}</span><span><Clock3 size={15}/>{remaining}s</span></div><div className="player-timer"><div style={{width:`${remaining/20*100}%`}}/></div><div className="player-question"><div className="eyebrow">{currentQuestion.category}</div><h1>{currentQuestion.prompt}</h1></div><div className="player-options">{currentQuestion.options.map((option,i)=><button key={i} className={`answer-button ${selected===i?'chosen':''} ${myAnswer && room.revealed && i===reveal?.correct_index?'correct':''}`} onClick={()=>submitAnswer(i)} disabled={selected!==null || remaining===0}><b>{String.fromCharCode(65+i)}</b><span>{option}</span>{selected===i && <Check size={19}/>}</button>)}</div>{selected!==null && <div className="answer-feedback"><Check size={18}/> {room.revealed ? (myAnswer?.is_correct ? 'Korrekt! +100 point' : 'Ikke helt — bedre held næste gang!') : 'Dit svar er låst — vent på de andre!'}</div>}{room.revealed && <div className="reveal-box"><b>Rigtigt svar:</b> {currentQuestion.options[reveal?.correct_index]}<p>{reveal?.explanation}</p></div>}</>}
         {room.status === 'finished' && <div className="player-finished"><Trophy size={42}/><h1>Spillet er slut!</h1><p>Se den endelige rangliste på storskærmen.</p><div className="your-score">Din score <b>{player.score} point</b></div></div>}
       </section>}
     </main>
