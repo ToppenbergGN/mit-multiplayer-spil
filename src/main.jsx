@@ -17,8 +17,13 @@ const QUESTIONS = [
   { category:'FINAL BOSS', emoji:'🧩', q:'En politiker vil både beskytte traditioner, bevare markedsøkonomi og sikre et socialt sikkerhedsnet. Hvad viser det?', options:['Ideologier kan kombineres i praksis','Alle ideologier er identiske','Politik handler kun om memes','Det er umuligt at føre politik'], correct:0, explain:'Politiske partier og politikere kombinerer ofte elementer fra flere ideologier.' },
 ]
 
+const DEFAULT_CONFIG = {
+  url: 'https://wifntuufkxkuahktzcnf.supabase.co',
+  key: 'sb_publishable_R9-5Nc4whypYiy_YH7Scgg_Vf1R-xoF'
+}
 const getSavedConfig = () => {
-  try { return JSON.parse(localStorage.getItem('quiz-supabase') || '{}') } catch { return {} }
+  try { return { ...DEFAULT_CONFIG, ...JSON.parse(localStorage.getItem('quiz-supabase') || '{}') } }
+  catch { return DEFAULT_CONFIG }
 }
 const makeClient = (url, key) => createClient(url, key, { auth:{ persistSession:false, autoRefreshToken:false } })
 const cleanCode = value => value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0,6)
